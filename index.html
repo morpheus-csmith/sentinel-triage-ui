@@ -26,6 +26,37 @@ input[type=number]{-moz-appearance:textfield}
 <script type="text/babel">
 const {useState,useRef}=React;
 
+// ── Help System ──
+const HELP={
+  HOME:{title:"Getting Started",steps:["Enter your operator ID (callsign) and tap START INCIDENT.","This creates a timestamped incident. Everything from here is logged.","The app works fully offline \u2014 no network needed."]},
+  CAS:{title:"Entering Casualties",steps:["Tap + ADD for each casualty you're triaging.","Tap a card to expand it and enter MARCH assessment + vitals.","MARCH: Rate each of 5 components (Hemorrhage, Airway, Respiration, Circulation, Hypothermia) from NONE to SEVERE.","Leave unknown fields as UNK \u2014 the system assumes moderate severity.","Score and triage badge update in real time as you enter data.","Tap NEXT when all casualties are entered."]},
+  RES:{title:"Setting Resources",steps:["Pick what you're allocating (Blood, Pain Meds, or Medevac).","Enter how many units you have available.","Set a reserve buffer (units held back as safety margin).","The summary shows your allocatable units and MASCAL warning if ratio >= 3:1.","Tap GENERATE RECOMMENDATION to run the engine."]},
+  RESULT:{title:"Reading Results",steps:["Casualties are ranked by priority (#1 = most critical).","Triage badges: T1 IMMEDIATE (red) > T2 DELAYED (yellow) > T3 MINIMAL (green) > T4 EXPECTANT (gray).","Score (0\u20131.000): Higher = needs resources more. It's a relative priority, not a probability.","Driver tags show the top 3 reasons for the score (e.g., 'massive hemorrhage: SEVERE (+0.300)').","Allocated number shows recommended units for this casualty.","Override: Tap 0u/1u/2u/3u buttons to change an allocation. Logged as CLINICAL_JUDGMENT.","Tap RE-TRIAGE to re-run after updating casualties. Each run is a new cycle in the AAR."]},
+  AAR:{title:"After-Action Review",steps:["Each cycle shows: timestamp, governance status, all allocations, and any overrides.","This is your audit trail. Every decision is recorded.","In the full system, each cycle generates a tamper-evident proof bundle with chained hashes."]}
+};
+
+function HelpOverlay({screen,onClose}){
+  const key={0:"HOME",1:"CAS",2:"RES",3:"RESULT",4:"AAR"}[screen];
+  const help=HELP[key];if(!help)return null;
+  return(<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.85)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}} onClick={onClose}>
+    <div onClick={e=>e.stopPropagation()} style={{background:"#131920",border:"1px solid #2d6a4f",borderRadius:12,maxWidth:420,width:"100%",maxHeight:"80vh",overflow:"auto",padding:20}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+        <div style={{fontSize:14,fontWeight:700,color:"#2d6a4f"}}>{help.title}</div>
+        <button onClick={onClose} style={{background:"none",border:"none",color:"#8b949e",fontSize:18,cursor:"pointer",fontFamily:"inherit"}}>\u2715</button>
+      </div>
+      {help.steps.map((step,i)=><div key={i} style={{display:"flex",gap:10,marginBottom:10}}>
+        <div style={{minWidth:22,height:22,borderRadius:"50%",background:"#2d6a4f",color:"#fff",fontSize:10,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center"}}>{i+1}</div>
+        <div style={{fontSize:11,color:"#e8eaed",lineHeight:1.5,paddingTop:2}}>{step}</div>
+      </div>)}
+      <div style={{marginTop:12,padding:"8px 12px",background:"#1a222c",borderRadius:6,fontSize:10,color:"#8b949e",lineHeight:1.5}}>
+        <b style={{color:"#f59e0b"}}>TIP:</b> {key==="CAS"?"Focus on Hemorrhage and Circulation first \u2014 they have the highest scoring weight (30% + 25%)." : key==="RESULT"?"If you disagree with a ranking, check the driver tags to understand why, then override if needed." : key==="RES"?"A 1-unit reserve is recommended for unexpected deterioration." : "The ? button is always available in the top corner."}
+      </div>
+    </div>
+  </div>);
+}
+
+function HelpBtn({onClick}){return <button onClick={onClick} style={{width:32,height:32,borderRadius:"50%",border:"1px solid #2d6a4f",background:"transparent",color:"#2d6a4f",fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",display:"flex",alignItems:"center",justifyContent:"center"}}>?</button>;}
+
 const C={bg:"#0a0e14",surface:"#131920",surfaceHover:"#1a222c",border:"#1e2a36",t1:"#ef4444",t1bg:"#3b1111",t2:"#f59e0b",t2bg:"#3b2f11",t3:"#22c55e",t3bg:"#113b20",t4:"#6b7280",t4bg:"#1f2023",accent:"#2d6a4f",accentBright:"#40916c",accentGlow:"rgba(45,106,79,0.3)",text:"#e8eaed",textMuted:"#8b949e",textDim:"#5c6370",warn:"#f59e0b",error:"#ef4444",success:"#22c55e"};
 const TC={T1_IMMEDIATE:{color:C.t1,bg:C.t1bg,label:"T1 IMMEDIATE"},T2_DELAYED:{color:C.t2,bg:C.t2bg,label:"T2 DELAYED"},T3_MINIMAL:{color:C.t3,bg:C.t3bg,label:"T3 MINIMAL"},T4_EXPECTANT:{color:C.t4,bg:C.t4bg,label:"T4 EXPECTANT"}};
 const GC={FULL:C.t3,DEGRADED:C.t2,BLOCKED:C.t1};
@@ -102,6 +133,7 @@ function App(){
   const[timeline,setTL]=useState([]);
   const[opId,setOpId]=useState("MEDIC-042");
   const cycleRef=useRef(0);
+  const[showHelp,setShowHelp]=useState(false);
 
   const startInc=()=>{setIncident({id:`INC-${String(Date.now()).slice(-6)}`,timestamp:new Date().toISOString(),operator:opId,governance:"FULL"});setScreen(SCR.CAS);};
   const addCas=()=>{const c=mkCas();setCas(p=>[...p,c]);setEditId(c.id);};
@@ -112,7 +144,9 @@ function App(){
 
   // HOME
   if(screen===SCR.HOME)return(
-    <div style={{minHeight:"100vh",background:C.bg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:20}}>
+    <div style={{minHeight:"100vh",background:C.bg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:20,position:"relative"}}>
+      {showHelp&&<HelpOverlay screen={screen} onClose={()=>setShowHelp(false)}/>}
+      <div style={{position:"absolute",top:12,right:12}}><HelpBtn onClick={()=>setShowHelp(true)}/></div>
       <div style={{textAlign:"center",maxWidth:420,width:"100%"}}>
         <div style={{fontSize:11,color:C.accent,letterSpacing:4,marginBottom:8}}>SENTINEL // FIELD TRIAGE</div>
         <h1 style={{fontSize:28,fontWeight:800,margin:"0 0 6px",letterSpacing:-0.5}}>Resource Allocation</h1>
@@ -129,9 +163,10 @@ function App(){
   // CASUALTIES
   if(screen===SCR.CAS)return(
     <div style={{minHeight:"100vh",background:C.bg}}>
+      {showHelp&&<HelpOverlay screen={screen} onClose={()=>setShowHelp(false)}/>}
       <div style={{padding:"12px 16px",borderBottom:`1px solid ${C.border}`,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <div><div style={{fontSize:10,color:C.accent,letterSpacing:2}}>INCIDENT {incident?.id}</div><div style={{fontSize:14,fontWeight:700}}>CASUALTIES ({casualties.length})</div></div>
-        <div style={{display:"flex",gap:8}}><Btn variant="primary" onClick={addCas}>+ ADD</Btn><Btn onClick={()=>setScreen(SCR.RES)} disabled={casualties.length===0}>NEXT →</Btn></div>
+        <div style={{display:"flex",gap:8}}><HelpBtn onClick={()=>setShowHelp(true)}/><Btn variant="primary" onClick={addCas}>+ ADD</Btn><Btn onClick={()=>setScreen(SCR.RES)} disabled={casualties.length===0}>NEXT →</Btn></div>
       </div>
       <div style={{padding:12,display:"flex",flexDirection:"column",gap:8}}>
         {casualties.length===0&&<div style={{textAlign:"center",padding:40,color:C.textDim}}><div style={{fontSize:32,marginBottom:8}}>+</div><div>Tap ADD to enter casualties</div></div>}
@@ -168,9 +203,10 @@ function App(){
   // RESOURCES
   if(screen===SCR.RES)return(
     <div style={{minHeight:"100vh",background:C.bg}}>
+      {showHelp&&<HelpOverlay screen={screen} onClose={()=>setShowHelp(false)}/>}
       <div style={{padding:"12px 16px",borderBottom:`1px solid ${C.border}`,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <div><div style={{fontSize:10,color:C.accent,letterSpacing:2}}>INCIDENT {incident?.id}</div><div style={{fontSize:14,fontWeight:700}}>RESOURCE CONSTRAINTS</div></div>
-        <Btn size="sm" onClick={()=>setScreen(SCR.CAS)}>← BACK</Btn>
+        <div style={{display:"flex",gap:8}}><HelpBtn onClick={()=>setShowHelp(true)}/><Btn size="sm" onClick={()=>setScreen(SCR.CAS)}>← BACK</Btn></div>
       </div>
       <div style={{padding:16,maxWidth:420}}>
         <div style={{marginBottom:20}}>
@@ -193,9 +229,10 @@ function App(){
   // RESULTS
   if(screen===SCR.RESULT&&result)return(
     <div style={{minHeight:"100vh",background:C.bg}}>
+      {showHelp&&<HelpOverlay screen={screen} onClose={()=>setShowHelp(false)}/>}
       <div style={{padding:"12px 16px",borderBottom:`1px solid ${C.border}`,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <div><div style={{fontSize:10,color:C.accent,letterSpacing:2}}>INCIDENT {incident?.id}</div><div style={{fontSize:14,fontWeight:700}}>ALLOCATION RESULTS</div></div>
-        <div style={{display:"flex",gap:8,alignItems:"center"}}><GovBadge status="FULL"/>{result.mascalActive&&<span style={{fontSize:10,color:C.warn,fontWeight:700,padding:"3px 8px",border:`1px solid ${C.warn}`,borderRadius:4}}>MASCAL</span>}</div>
+        <div style={{display:"flex",gap:8,alignItems:"center"}}><HelpBtn onClick={()=>setShowHelp(true)}/><GovBadge status="FULL"/>{result.mascalActive&&<span style={{fontSize:10,color:C.warn,fontWeight:700,padding:"3px 8px",border:`1px solid ${C.warn}`,borderRadius:4}}>MASCAL</span>}</div>
       </div>
       <div style={{display:"flex",padding:"8px 16px",gap:16,borderBottom:`1px solid ${C.border}`,fontSize:11}}>
         <span><span style={{color:C.textMuted}}>Allocated:</span> <strong>{result.totalAllocated}</strong></span>
@@ -228,9 +265,10 @@ function App(){
   // AAR TIMELINE
   if(screen===SCR.AAR)return(
     <div style={{minHeight:"100vh",background:C.bg}}>
+      {showHelp&&<HelpOverlay screen={screen} onClose={()=>setShowHelp(false)}/>}
       <div style={{padding:"12px 16px",borderBottom:`1px solid ${C.border}`,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <div><div style={{fontSize:10,color:C.accent,letterSpacing:2}}>AFTER-ACTION REVIEW</div><div style={{fontSize:14,fontWeight:700}}>DECISION TIMELINE</div></div>
-        <Btn size="sm" onClick={()=>setScreen(SCR.RESULT)}>← BACK</Btn>
+        <div style={{display:"flex",gap:8}}><HelpBtn onClick={()=>setShowHelp(true)}/><Btn size="sm" onClick={()=>setScreen(SCR.RESULT)}>← BACK</Btn></div>
       </div>
       <div style={{padding:12}}>
         {timeline.map((entry,idx)=>(

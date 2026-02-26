@@ -29,7 +29,7 @@ const {useState,useRef}=React;
 // ── Help System ──
 const HELP={
   HOME:{title:"Getting Started",steps:["Enter your operator ID (callsign) and tap START INCIDENT.","This creates a timestamped incident. Everything from here is logged.","The app works fully offline \u2014 no network needed."]},
-  CAS:{title:"Entering Casualties",steps:["Tap + ADD for each casualty you're triaging.","Tap a card to expand it and enter MARCH assessment + vitals.","MARCH: Rate each of 5 components (Hemorrhage, Airway, Respiration, Circulation, Hypothermia) from NONE to SEVERE.","Leave unknown fields as UNK \u2014 the system assumes moderate severity.","Score and triage badge update in real time as you enter data.","Tap NEXT when all casualties are entered."]},
+  CAS:{title:"Entering Casualties",steps:["Tap + ADD for each casualty you're triaging.","Tap a card to expand it and enter MARCH assessment + vitals.","MARCH: Rate each of 5 components (Hemorrhage, Airway, Respiration, Circulation, Hypothermia) from CLEAR to SEVERE.","Leave unknown fields as UNK \u2014 the system assumes moderate severity.","Score and triage badge update in real time as you enter data.","Tap NEXT when all casualties are entered."]},
   RES:{title:"Setting Resources",steps:["Pick what you're allocating (Blood, Pain Meds, or Medevac).","Enter how many units you have available.","Set a reserve buffer (units held back as safety margin).","The summary shows your allocatable units and MASCAL warning if ratio >= 3:1.","Tap GENERATE RECOMMENDATION to run the engine."]},
   RESULT:{title:"Reading Results",steps:["Casualties are ranked by priority (#1 = most critical).","Triage badges: T1 IMMEDIATE (red) > T2 DELAYED (yellow) > T3 MINIMAL (green) > T4 EXPECTANT (gray).","Score (0\u20131.000): Higher = needs resources more. It's a relative priority, not a probability.","Driver tags show the top 3 reasons for the score (e.g., 'massive hemorrhage: SEVERE (+0.300)').","Allocated number shows recommended units for this casualty.","Override: Tap 0u/1u/2u/3u buttons to change an allocation. Logged as CLINICAL_JUDGMENT.","Tap RE-TRIAGE to re-run after updating casualties. Each run is a new cycle in the AAR."]},
   AAR:{title:"After-Action Review",steps:["Each cycle shows: timestamp, governance status, all allocations, and any overrides.","This is your audit trail. Every decision is recorded.","In the full system, each cycle generates a tamper-evident proof bundle with chained hashes."]}
@@ -60,10 +60,10 @@ function HelpBtn({onClick}){return <button onClick={onClick} style={{width:32,he
 const C={bg:"#0a0e14",surface:"#131920",surfaceHover:"#1a222c",border:"#1e2a36",t1:"#ef4444",t1bg:"#3b1111",t2:"#f59e0b",t2bg:"#3b2f11",t3:"#22c55e",t3bg:"#113b20",t4:"#6b7280",t4bg:"#1f2023",accent:"#2d6a4f",accentBright:"#40916c",accentGlow:"rgba(45,106,79,0.3)",text:"#e8eaed",textMuted:"#8b949e",textDim:"#5c6370",warn:"#f59e0b",error:"#ef4444",success:"#22c55e"};
 const TC={T1_IMMEDIATE:{color:C.t1,bg:C.t1bg,label:"T1 IMMEDIATE"},T2_DELAYED:{color:C.t2,bg:C.t2bg,label:"T2 DELAYED"},T3_MINIMAL:{color:C.t3,bg:C.t3bg,label:"T3 MINIMAL"},T4_EXPECTANT:{color:C.t4,bg:C.t4bg,label:"T4 EXPECTANT"}};
 const GC={FULL:C.t3,DEGRADED:C.t2,BLOCKED:C.t1};
-const SEVS=["NONE","MILD","MODERATE","SEVERE","UNKNOWN"];
+const SEVS=["CLEAR","MILD","MOD","SEVERE","UNK"];
 const INJURIES=["BLAST","PENETRATING","HEMORRHAGE","CHEST_WOUND","HEAD_INJURY","FRACTURE","BURN","AMPUTATION","OTHER"];
 const RTYPES=[{value:"BLOOD_UNITS",label:"Blood (O-neg)"},{value:"PAIN_MEDS",label:"Pain Meds"},{value:"MEDEVAC_SLOTS",label:"Medevac Slots"}];
-const MS={NONE:0,MILD:0.25,MODERATE:0.55,SEVERE:1.0,UNKNOWN:0.4};
+const MS={CLEAR:0,MILD:0.25,MOD:0.55,SEVERE:1.0,UNK:0.4};
 const W={massive_hemorrhage:0.30,airway:0.20,respiration:0.15,circulation:0.25,hypothermia:0.10};
 const AT={T1_IMMEDIATE:2,T2_DELAYED:1,T3_MINIMAL:0,T4_EXPECTANT:0};
 
@@ -106,7 +106,7 @@ function SevPicker({value,onChange,label}){
   return(<div style={{marginBottom:8}}>
     <div style={{fontSize:10,color:C.textMuted,marginBottom:4,textTransform:"uppercase",letterSpacing:1}}>{label}</div>
     <div style={{display:"flex",gap:3}}>{SEVS.map(s=>
-      <button key={s} onClick={()=>onChange(s)} style={{flex:1,padding:"8px 2px",fontSize:10,fontWeight:600,border:"1px solid",borderRadius:4,cursor:"pointer",fontFamily:"'JetBrains Mono',monospace",background:value===s?(s==="SEVERE"?"#3b1111":s==="MODERATE"?"#3b2f11":s==="MILD"?"#1a2f1a":C.surfaceHover):C.bg,borderColor:value===s?(s==="SEVERE"?C.error:s==="MODERATE"?C.warn:C.accent):C.border,color:value===s?"#fff":C.textDim}}>{s.slice(0,3)}</button>
+      <button key={s} onClick={()=>onChange(s)} style={{flex:1,padding:"8px 2px",fontSize:10,fontWeight:600,border:"1px solid",borderRadius:4,cursor:"pointer",fontFamily:"'JetBrains Mono',monospace",background:value===s?(s==="SEVERE"?"#3b1111":s==="MOD"?"#3b2f11":s==="MILD"?"#1a2f1a":C.surfaceHover):C.bg,borderColor:value===s?(s==="SEVERE"?C.error:s==="MOD"?C.warn:C.accent):C.border,color:value===s?"#fff":C.textDim}}>{s}</button>
     )}</div></div>);
 }
 function VIn({label,value,onChange,unit,min,max}){
@@ -121,7 +121,7 @@ function GovBadge({status}){const color=GC[status]||C.textMuted;return <span sty
 function TriBadge({triage}){const t=TC[triage]||TC.T3_MINIMAL;return <span style={{padding:"2px 8px",borderRadius:4,fontSize:10,fontWeight:700,color:t.color,background:t.bg,border:`1px solid ${t.color}30`,fontFamily:"'JetBrains Mono',monospace"}}>{t.label}</span>;}
 
 const SCR={HOME:0,CAS:1,RES:2,RESULT:3,AAR:4};
-const mkCas=()=>({id:`C-${String(Date.now()).slice(-4)}`,name:"",injury:"BLAST",march:{massive_hemorrhage:"UNKNOWN",airway:"UNKNOWN",respiration:"UNKNOWN",circulation:"UNKNOWN",hypothermia:"UNKNOWN"},vitals:{heart_rate:null,systolic_bp:null,respiratory_rate:null,spo2:null,gcs:null}});
+const mkCas=()=>({id:`C-${String(Date.now()).slice(-4)}`,name:"",injury:"BLAST",march:{massive_hemorrhage:"UNK",airway:"UNK",respiration:"UNK",circulation:"UNK",hypothermia:"UNK"},vitals:{heart_rate:null,systolic_bp:null,respiratory_rate:null,spo2:null,gcs:null}});
 
 function App(){
   const[screen,setScreen]=useState(SCR.HOME);
